@@ -1,0 +1,200 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'baiqlaelyherawaty@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorkspace(data, workspaceId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'type', 'description', 'memberCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'type', 'description', 'memberCount', 'createdAt', 'updatedAt'])
+        && data.id == workspaceId
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.type in ['individual', 'organization']
+        && data.description is string && data.description.size() <= 500
+        && data.memberCount is int && data.memberCount >= 1 && data.memberCount <= 500
+        && data.updatedAt == request.time;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll(['id', 'workspaceId', 'ownerId', 'name', 'description', 'status', 'currentVersion', 'selectedModuleIds', 'targetPlatforms', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'workspaceId', 'ownerId', 'name', 'description', 'status', 'currentVersion', 'selectedModuleIds', 'targetPlatforms', 'createdAt', 'updatedAt'])
+        && data.id == projectId
+        && isValidId(data.workspaceId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 800
+        && data.status in ['discovery', 'composing', 'building', 'validated', 'published']
+        && data.currentVersion is string && data.currentVersion.size() >= 1 && data.currentVersion.size() <= 32
+        && data.selectedModuleIds is list && data.selectedModuleIds.size() <= 30
+        && (data.selectedModuleIds.size() == 0 || data.selectedModuleIds[0] is string)
+        && data.targetPlatforms is list && data.targetPlatforms.size() >= 1 && data.targetPlatforms.size() <= 6
+        && data.targetPlatforms[0] is string
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(data, auditId) {
+      return data.keys().hasAll(['id', 'ownerId', 'actorName', 'actorType', 'action', 'targetType', 'targetId', 'details', 'riskLevel', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'actorName', 'actorType', 'action', 'targetType', 'targetId', 'details', 'riskLevel', 'createdAt'])
+        && data.id == auditId
+        && data.ownerId == request.auth.uid
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120
+        && data.actorType in ['user', 'admin', 'agent']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 200
+        && data.targetType in ['workspace', 'project', 'module', 'agent_task', 'proposal', 'ticket', 'security']
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
+        && data.details is string && data.details.size() <= 600
+        && data.riskLevel in ['low', 'medium', 'high', 'critical']
+        && data.createdAt == request.time;
+    }
+
+    function isValidTicket(data, ticketId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'category', 'userMessage', 'aiResponse', 'solutionType', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'category', 'userMessage', 'aiResponse', 'solutionType', 'status', 'createdAt', 'updatedAt'])
+        && data.id == ticketId
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.userMessage is string && data.userMessage.size() >= 1 && data.userMessage.size() <= 1000
+        && data.aiResponse is string && data.aiResponse.size() >= 1 && data.aiResponse.size() <= 2000
+        && data.solutionType in ['verified', 'hypothesis']
+        && data.status in ['open', 'resolved', 'escalated']
+        && data.updatedAt == request.time;
+    }
+
+    function isValidProposal(data, proposalId) {
+      return data.keys().hasAll(['id', 'ownerId', 'category', 'title', 'summary', 'riskLevel', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'category', 'title', 'summary', 'riskLevel', 'status', 'createdAt', 'updatedAt'])
+        && data.id == proposalId
+        && data.ownerId == request.auth.uid
+        && data.category in ['Market Research', 'Competitor Analysis', 'Product Improvement', 'Security Improvement', 'Maintenance']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 180
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 800
+        && data.riskLevel in ['low', 'medium', 'high', 'critical']
+        && data.status in ['proposed', 'sandbox_testing', 'awaiting_approval', 'approved', 'rejected', 'deployed']
+        && data.updatedAt == request.time;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(userId) && isValidUserProfile(incoming(), userId);
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUserProfile(incoming(), userId)
+        && (request.auth.uid == userId || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /workspaces/{workspaceId} {
+      allow get: if isVerifiedUser() && isValidId(workspaceId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(workspaceId)
+        && isValidWorkspace(incoming(), workspaceId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'memberCount', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(workspaceId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /projects/{projectId} {
+      allow get: if isVerifiedUser() && isValidId(projectId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'status', 'currentVersion', 'selectedModuleIds', 'targetPlatforms', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(projectId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /audit_logs/{auditId} {
+      allow get: if isVerifiedUser() && isValidId(auditId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(auditId) && isValidAuditLog(incoming(), auditId);
+      allow update, delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow get: if isVerifiedUser() && isValidId(ticketId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(ticketId)
+        && isValidTicket(incoming(), ticketId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(ticketId)
+        && isValidTicket(incoming(), ticketId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && existing().status != 'resolved'))
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /autonomous_proposals/{proposalId} {
+      allow get: if isVerifiedUser() && isValidId(proposalId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(proposalId)
+        && isValidProposal(incoming(), proposalId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(proposalId)
+        && isValidProposal(incoming(), proposalId)
+        && (isAdmin() || (existing().ownerId == request.auth.uid && existing().status != 'deployed' && existing().riskLevel in ['low', 'medium']))
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "ModulAI — AI-Powered Modular App Platform",
+  "description": "Platform pengembangan aplikasi modular berbasis AI Agent dengan Solution Agent, Module Agent, Application Builder, Support Agent, Autonomous Development Agent, dan tata kelola persetujuan manusia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
